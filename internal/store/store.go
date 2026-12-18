@@ -282,15 +282,16 @@ func (s *Store) SaveLimitSnapshot(source string, ts int64, raw string) error {
 
 // Filter narrows queries. Zero values mean "no constraint".
 type Filter struct {
-	From      int64 // unix ms inclusive
-	To        int64 // unix ms exclusive
-	Source    string
-	Workspace string
-	SessionID string
-	AgentID   string // "" = any; "-" = main thread only
-	Model     string
-	ModelLike string // substring match on model (case-insensitive), e.g. a model family
-	Dir       string // cwd equal to Dir or beneath it
+	From       int64 // unix ms inclusive
+	To         int64 // unix ms exclusive
+	Source     string
+	Workspace  string
+	SessionID  string
+	AgentID    string // "" = any; "-" = main thread only
+	Model      string
+	ModelLike  string   // substring match on model (case-insensitive), e.g. a model family
+	ModelLikes []string // OR of case-insensitive substring matches on model
+	Dir        string   // cwd equal to Dir or beneath it
 }
 
 func (f Filter) where() (string, []any) {
@@ -329,6 +330,19 @@ func (f Filter) where() (string, []any) {
 	if f.ModelLike != "" {
 		w = append(w, "instr(lower(model), ?) > 0")
 		args = append(args, strings.ToLower(f.ModelLike))
+	}
+	if len(f.ModelLikes) > 0 {
+		var parts []string
+		for _, m := range f.ModelLikes {
+			if m == "" {
+				continue
+			}
+			parts = append(parts, "instr(lower(model), ?) > 0")
+			args = append(args, strings.ToLower(m))
+		}
+		if len(parts) > 0 {
+			w = append(w, "("+strings.Join(parts, " OR ")+")")
+		}
 	}
 	if f.Dir != "" {
 		d := strings.TrimRight(f.Dir, "/")
