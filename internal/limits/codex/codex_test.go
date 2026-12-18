@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -123,7 +124,7 @@ func TestFetchRefreshesExpiredToken(t *testing.T) {
 	if saved.LastRefresh == "2026-09-29T19:43:01.000000Z" {
 		t.Errorf("last_refresh not updated")
 	}
-	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(path); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", fi.Mode().Perm())
 	}
 }

@@ -211,8 +211,8 @@ func (s *Source) ingest(st *store.Store, ws *workspace.Mapper, key, threadID str
 				}
 				agent.SessionID, agent.ID = eventSession, threadID
 			}
-			sess.Cwd = l.Payload.Cwd
-			curCwd = l.Payload.Cwd
+			sess.Cwd = workspace.Slash(l.Payload.Cwd)
+			curCwd = sess.Cwd
 			sess.Workspace = ws.Name(l.Payload.Cwd)
 			sess.Version = l.Payload.CLIVersion
 			sess.StartedAt = ts
@@ -235,7 +235,7 @@ func (s *Source) ingest(st *store.Store, ws *workspace.Mapper, key, threadID str
 				curModel = l.Payload.Model
 			}
 			if l.Payload.Cwd != "" {
-				curCwd = l.Payload.Cwd
+				curCwd = workspace.Slash(l.Payload.Cwd)
 			}
 		case "event_msg":
 			switch l.Payload.Type {

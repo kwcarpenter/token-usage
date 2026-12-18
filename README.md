@@ -49,7 +49,7 @@ That produces `./token-usage`. With Go on your PATH you can skip the clone:
 go install github.com/kmccarp/token-usage/cmd/token-usage@latest
 ```
 
-Each tagged version also has ready-built binaries for macOS and Linux on the
+Each tagged version also has ready-built binaries for macOS, Linux and Windows on the
 [releases page](https://github.com/kmccarp/token-usage/releases), named
 `token-usage-<os>-<arch>`, with their checksums in `SHA256SUMS`.
 
@@ -125,6 +125,7 @@ not expose it beyond a private network.
 -limits-interval  2m      how often to ask Anthropic and OpenAI for the current utilization
 -reindex          drop the index and rebuild from the transcripts
 -devpod-dir       ~/.config/devpod/coder       the devpod CLI's Coder login
+-log              stderr                       a file to append the log to
 -devpod-cache     ~/.cache/devpod              where the devpod CLI keeps its coder binary
 -devpod-interval  10m     how often to read transcripts from a devpod that is in use
 -no-devpods       do not read transcripts from devpods

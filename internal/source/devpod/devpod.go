@@ -343,10 +343,11 @@ func (s *Sync) ingestFrames(r io.Reader, w Workspace, ws *workspace.Mapper, pick
 	if err != nil {
 		return err
 	}
-	defer spool.Close()
-	if err := os.Remove(spool.Name()); err != nil {
-		return err
+	// Removed while open so a crash leaves nothing behind; Windows refuses that, and has it removed once closed.
+	if os.Remove(spool.Name()) != nil {
+		defer os.Remove(spool.Name())
 	}
+	defer spool.Close()
 	for {
 		header, err := br.ReadString('\n')
 		if err == io.EOF && header == "" {

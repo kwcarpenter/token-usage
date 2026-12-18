@@ -388,6 +388,10 @@ func (s *Server) directoryBreakdown(ctx context.Context, f store.Filter) ([]stor
 				leaf = true
 			}
 			key, label = "/"+comp, "/"+comp
+			if !strings.HasPrefix(cwd, "/") {
+				// A Windows drive is a top level of its own.
+				key, label = comp, comp
+			}
 		default:
 			rest := strings.TrimPrefix(strings.TrimPrefix(cwd, prefix), "/")
 			comp := rest
