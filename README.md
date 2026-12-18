@@ -6,17 +6,18 @@ transcripts the tools already write to disk, so nothing has to change in how you
 
 Sources today:
 
-| Source      | Reads                                       | Rate limits from                                         |
-|-------------|---------------------------------------------|----------------------------------------------------------|
-| Claude Code | `~/.claude/projects/**/*.jsonl`             | the OAuth usage endpoint Claude Code uses for `/usage`   |
-| Codex       | `~/.codex/sessions/**/rollout-*.jsonl`      | the ChatGPT backend usage endpoint the Codex CLI uses    |
+| Source      | Reads                                                                     | Rate limits from                                         |
+|-------------|---------------------------------------------------------------------------|----------------------------------------------------------|
+| Claude Code | `~/.claude/projects/**/*.jsonl`                                           | the OAuth usage endpoint Claude Code uses for `/usage`   |
+| Codex       | `~/.codex/sessions/**/rollout-*.jsonl`                                    | the ChatGPT backend usage endpoint the Codex CLI uses    |
+| Antigravity | `~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl` | `agy usage --json`                                     |
 
-It also reads the same two transcript formats from [devpods](#devpods), the remote Coder
+It also reads the same transcript formats from [devpods](#devpods), the remote Coder
 workspaces the `devpod` CLI runs agent chats on.
 
 Sub-agents are included: Claude Code `Agent` launches (one file per agent under the session
-directory) and Codex sub-agent threads are attributed to their parent session and can be
-drilled into.
+directory), Codex sub-agent threads, and Antigravity sub-agent conversations are attributed to
+their parent session and can be drilled into.
 
 Measurement only. It does not recommend anything.
 
@@ -120,6 +121,7 @@ not expose it beyond a private network.
 -data             ~/.local/share/token-usage   (index.db lives here)
 -claude-dir       ~/.claude
 -codex-dir        ~/.codex
+-antigravity-dir  ~/.gemini/antigravity-cli
 -config           ~/.config/token-usage/config.json
 -scan-interval    15s
 -limits-interval  2m      how often to ask Anthropic and OpenAI for the current utilization
@@ -144,6 +146,9 @@ the tool's own accounting:
 * Codex: `last_token_usage` from each `token_count` event. Codex reports cached input as
   part of `input_tokens`; it is split out into cache read so the two sources add up the
   same way. `reasoning_output_tokens` is kept as a subset of output.
+* Antigravity: `input_tokens` (already uncached), `cache_read_tokens`, and `output_tokens`
+  from each `PLANNER_RESPONSE` and `CHECKPOINT` step. Conversation titles, working
+  directories, and sub-agent parent links come from `conversation_summaries.db`.
 
 Limit percentages are the provider's own numbers. The "tokens here" figure under each
 window is what this machine and your devpods sent during that window, so over time you can see how many

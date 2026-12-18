@@ -273,8 +273,8 @@ func (s *Server) handleLimits(w http.ResponseWriter, r *http.Request) {
 					v.Range = windowRange(win, now)
 					f := store.Filter{From: v.Range.From, To: v.Range.To, Source: l.Source}
 					if win.Scope != "" {
-						// a model-scoped cap: count only that model family's tokens
-						f.ModelLike = strings.ToLower(strings.Fields(win.Scope)[0])
+						// a model-scoped cap: count only the model families named in the scope
+						f.ModelLikes = scopeModelTerms(win.Scope)
 					}
 					t, err := s.Store.Totals(r.Context(), f)
 					if err != nil {
@@ -289,6 +289,19 @@ func (s *Server) handleLimits(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, out)
+}
+
+func scopeModelTerms(scope string) []string {
+	var out []string
+	for _, f := range strings.Fields(strings.ToLower(scope)) {
+		switch f {
+		case "&", "and", "models", "model":
+			continue
+		default:
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {

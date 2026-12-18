@@ -3,11 +3,16 @@ package limits
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"github.com/kmccarp/token-usage/internal/model"
 )
+
+// ErrAbsent signals that a provider's tool is not installed and has no local data,
+// so the poller omits it instead of surfacing an error card.
+var ErrAbsent = errors.New("provider absent")
 
 // Provider reports the current rate-limit windows for one source.
 type Provider interface {
@@ -23,13 +28,14 @@ type Provider interface {
 type Poller struct {
 	mu        sync.RWMutex
 	latest    map[string]model.Limits
+	absent    map[string]bool
 	providers []Provider
 	onFetch   func(model.Limits)
 }
 
 // NewPoller builds a poller. onFetch (optional) is called with every successful fetch.
 func NewPoller(providers []Provider, onFetch func(model.Limits)) *Poller {
-	return &Poller{latest: map[string]model.Limits{}, providers: providers, onFetch: onFetch}
+	return &Poller{latest: map[string]model.Limits{}, absent: map[string]bool{}, providers: providers, onFetch: onFetch}
 }
 
 // Run polls until ctx is cancelled.
@@ -60,6 +66,13 @@ func (p *Poller) fetchOne(ctx context.Context, pr Provider) {
 	}
 	p.mu.Lock()
 	prev, had := p.latest[pr.Source()]
+	if errors.Is(err, ErrAbsent) {
+		delete(p.latest, pr.Source())
+		p.absent[pr.Source()] = true
+		p.mu.Unlock()
+		return
+	}
+	delete(p.absent, pr.Source())
 	if err != nil {
 		// keep the last good windows, surface the error
 		if had {
@@ -92,6 +105,9 @@ func (p *Poller) Latest() []model.Limits {
 	defer p.mu.RUnlock()
 	out := make([]model.Limits, 0, len(p.providers))
 	for _, pr := range p.providers {
+		if p.absent[pr.Source()] {
+			continue
+		}
 		if l, ok := p.latest[pr.Source()]; ok {
 			out = append(out, l)
 		} else {

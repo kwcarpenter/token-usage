@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kmccarp/token-usage/internal/source"
+	"github.com/kmccarp/token-usage/internal/source/antigravity"
 	"github.com/kmccarp/token-usage/internal/source/claudecode"
 	"github.com/kmccarp/token-usage/internal/source/codex"
 	"github.com/kmccarp/token-usage/internal/store"
@@ -206,7 +207,7 @@ type ingester interface {
 
 // listScript prints $HOME, then size, mtime and path for every transcript.
 const listScript = `printf '%s\n' "$HOME"
-find "$HOME/.claude/projects" "$HOME/.codex/sessions" -type f -name '*.jsonl' -printf '%s\t%T@\t%p\n' 2>/dev/null
+find "$HOME/.claude/projects" "$HOME/.codex/sessions" "$HOME/.gemini/antigravity-cli/brain" -type f -name '*.jsonl' -printf '%s\t%T@\t%p\n' 2>/dev/null
 exit 0
 `
 
@@ -239,17 +240,20 @@ func (s *Sync) read(ctx context.Context, w Workspace, res *source.ScanResult) er
 	}
 	claude := &claudecode.Source{Root: home + "/.claude/projects"}
 	cdx := &codex.Source{Root: home + "/.codex/sessions"}
+	agy := &antigravity.Source{Root: home + "/.gemini/antigravity-cli"}
 	pick := func(p string) ingester {
 		switch {
 		case strings.HasPrefix(p, claude.Root+"/") && claude.Accepts(p):
 			return claude
 		case strings.HasPrefix(p, cdx.Root+"/") && cdx.Accepts(p):
 			return cdx
+		case strings.HasPrefix(p, agy.Root+"/brain/") && agy.Accepts(p):
+			return agy
 		}
 		return nil
 	}
 	states := map[string]map[string]store.FileState{}
-	for _, in := range []ingester{claude, cdx} {
+	for _, in := range []ingester{claude, cdx, agy} {
 		if states[in.Name()], err = s.Store.FileStates(in.Name()); err != nil {
 			return err
 		}

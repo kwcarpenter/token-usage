@@ -21,11 +21,13 @@ import (
 	"time"
 
 	"github.com/kmccarp/token-usage/internal/limits"
+	limantigravity "github.com/kmccarp/token-usage/internal/limits/antigravity"
 	limclaude "github.com/kmccarp/token-usage/internal/limits/claude"
 	limcodex "github.com/kmccarp/token-usage/internal/limits/codex"
 	"github.com/kmccarp/token-usage/internal/model"
 	"github.com/kmccarp/token-usage/internal/server"
 	"github.com/kmccarp/token-usage/internal/source"
+	"github.com/kmccarp/token-usage/internal/source/antigravity"
 	"github.com/kmccarp/token-usage/internal/source/claudecode"
 	"github.com/kmccarp/token-usage/internal/source/codex"
 	"github.com/kmccarp/token-usage/internal/source/devpod"
@@ -43,23 +45,24 @@ type config struct {
 func main() {
 	home, _ := os.UserHomeDir()
 	var (
-		listen      = flag.String("listen", "tailscale,localhost", "comma-separated addresses to listen on; 'tailscale' resolves to this node's Tailscale IPv4, 'localhost' to 127.0.0.1, or give host:port / :port, or unix:/path for a socket file")
-		port        = flag.Int("port", 8787, "port for the named listeners")
-		dataDir     = flag.String("data", filepath.Join(home, ".local", "share", "token-usage"), "directory for the index database")
-		claudeDir   = flag.String("claude-dir", filepath.Join(home, ".claude"), "Claude Code home")
-		codexDir    = flag.String("codex-dir", filepath.Join(home, ".codex"), "Codex home")
-		configPath  = flag.String("config", filepath.Join(home, ".config", "token-usage", "config.json"), "optional config file")
-		scanEvery   = flag.Duration("scan-interval", 15*time.Second, "how often to look for new transcript data")
-		limitsEvery = flag.Duration("limits-interval", 2*time.Minute, "how often to fetch Claude and Codex usage limits")
-		reindex     = flag.Bool("reindex", false, "drop the index and rebuild it from the transcripts")
-		once        = flag.Bool("once", false, "scan once, print stats, and exit (no server)")
-		devpodDir   = flag.String("devpod-dir", filepath.Join(home, ".config", "devpod", "coder"), "the devpod CLI's Coder login")
-		devpodCache = flag.String("devpod-cache", filepath.Join(home, ".cache", "devpod"), "where the devpod CLI keeps its coder binary")
-		devpodEvery = flag.Duration("devpod-interval", devpod.DefaultInterval, "how often to read transcripts from a devpod that is in use")
-		noDevpods   = flag.Bool("no-devpods", false, "do not read transcripts from devpods")
-		noLimits    = flag.Bool("no-limits", false, "do not call the Claude or Codex usage endpoints; Codex limits then come only from rollouts")
-		logPath     = flag.String("log", "", "append the log to this file instead of writing it to stderr")
-		showVersion = flag.Bool("version", false, "print version and exit")
+		listen         = flag.String("listen", "tailscale,localhost", "comma-separated addresses to listen on; 'tailscale' resolves to this node's Tailscale IPv4, 'localhost' to 127.0.0.1, or give host:port / :port, or unix:/path for a socket file")
+		port           = flag.Int("port", 8787, "port for the named listeners")
+		dataDir        = flag.String("data", filepath.Join(home, ".local", "share", "token-usage"), "directory for the index database")
+		claudeDir      = flag.String("claude-dir", filepath.Join(home, ".claude"), "Claude Code home")
+		codexDir       = flag.String("codex-dir", filepath.Join(home, ".codex"), "Codex home")
+		antigravityDir = flag.String("antigravity-dir", filepath.Join(home, ".gemini", "antigravity-cli"), "Antigravity CLI home")
+		configPath     = flag.String("config", filepath.Join(home, ".config", "token-usage", "config.json"), "optional config file")
+		scanEvery      = flag.Duration("scan-interval", 15*time.Second, "how often to look for new transcript data")
+		limitsEvery    = flag.Duration("limits-interval", 2*time.Minute, "how often to fetch Claude and Codex usage limits")
+		reindex        = flag.Bool("reindex", false, "drop the index and rebuild it from the transcripts")
+		once           = flag.Bool("once", false, "scan once, print stats, and exit (no server)")
+		devpodDir      = flag.String("devpod-dir", filepath.Join(home, ".config", "devpod", "coder"), "the devpod CLI's Coder login")
+		devpodCache    = flag.String("devpod-cache", filepath.Join(home, ".cache", "devpod"), "where the devpod CLI keeps its coder binary")
+		devpodEvery    = flag.Duration("devpod-interval", devpod.DefaultInterval, "how often to read transcripts from a devpod that is in use")
+		noDevpods      = flag.Bool("no-devpods", false, "do not read transcripts from devpods")
+		noLimits       = flag.Bool("no-limits", false, "do not call the Claude or Codex usage endpoints; Codex limits then come only from rollouts")
+		logPath        = flag.String("log", "", "append the log to this file instead of writing it to stderr")
+		showVersion    = flag.Bool("version", false, "print version and exit")
 	)
 	flag.Parse()
 	if *showVersion {
@@ -98,6 +101,7 @@ func main() {
 	sources := []source.Source{
 		&claudecode.Source{Root: filepath.Join(*claudeDir, "projects")},
 		&codex.Source{Root: filepath.Join(*codexDir, "sessions")},
+		&antigravity.Source{Root: *antigravityDir},
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -167,10 +171,16 @@ func main() {
 		codexLimits.Every = *limitsEvery
 	}
 	providers = append(providers, codexLimits)
+	providers = append(providers, &limantigravity.Provider{
+		Store:          st,
+		AntigravityDir: *antigravityDir,
+		NoLive:         *noLimits,
+		Every:          *limitsEvery,
+	})
 	poller := limits.NewPoller(providers, func(l model.Limits) {
-		if l.Source == "claude" && l.Raw != nil {
+		if (l.Source == "claude" || l.Source == "antigravity") && l.Raw != nil {
 			if raw, ok := l.Raw.(json.RawMessage); ok {
-				_ = st.SaveLimitSnapshot("claude", l.FetchedAt.UnixMilli(), string(raw))
+				_ = st.SaveLimitSnapshot(l.Source, l.FetchedAt.UnixMilli(), string(raw))
 			}
 		}
 	})

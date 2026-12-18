@@ -71,7 +71,7 @@
 
   // ---------- colors: follow the entity, never its rank ----------
   const SLOTS = 7;
-  const colorMaps = { source: new Map([['claude', 1], ['codex', 2]]) };
+  const colorMaps = { source: new Map([['claude', 1], ['codex', 2], ['antigravity', 3]]) };
   const freeSlotsOfHiddenSeries = (m, visible) => { for (const k of [...m.keys()]) if (!visible.has(k)) m.delete(k); };
   const lowestFreeSlot = (used) => { let slot = 1; while (used.has(slot)) slot++; return slot; };
   const assignColors = (dim, series) => {
@@ -181,7 +181,14 @@
     const keep = sel.value || state.range;
     sel.innerHTML = '';
     const add = (v, label) => sel.append(el('option', { value: v }, label));
-    for (const l of limits) for (const w of l.windows || []) if (w.window_minutes && !w.scope) add(`window:${l.source}:${w.key}`, `${sourceLabel(l.source)} ${w.label.toLowerCase()} window`);
+    for (const l of limits) {
+      const wins = (l.windows || []).filter((w) => w.window_minutes);
+      const hasUnscoped = wins.some((w) => !w.scope);
+      for (const w of wins) {
+        if (hasUnscoped && w.scope) continue;
+        add(`window:${l.source}:${w.key}`, `${sourceLabel(l.source)} ${w.label.toLowerCase()} window${w.scope ? ` (${w.scope})` : ''}`);
+      }
+    }
     add('5h', 'Last 5 hours'); add('24h', 'Last 24 hours'); add('today', 'Today'); add('7d', 'Last 7 days'); add('30d', 'Last 30 days'); add('all', 'All time');
     sel.value = keep;
     if (sel.value !== keep) { sel.value = '5h'; state.range = '5h'; }

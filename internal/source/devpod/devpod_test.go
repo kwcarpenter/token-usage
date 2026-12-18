@@ -190,7 +190,8 @@ func TestScriptsOnGNU(t *testing.T) {
 	st := openStore(t)
 	cp := filepath.Join(home, ".claude/projects/-w/"+sessionID+".jsonl")
 	dp := filepath.Join(home, ".codex/sessions/2026/11/02/rollout-2026-11-02T12-00-00-01a0c606-cf74-7032-8370-d74014ae3dd8.jsonl")
-	for _, p := range []string{cp, dp} {
+	ap := filepath.Join(home, ".gemini/antigravity-cli/brain/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.system_generated/logs/transcript.jsonl")
+	for _, p := range []string{cp, dp, ap} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -211,6 +212,7 @@ func TestScriptsOnGNU(t *testing.T) {
 	}
 	write(cp, fmt.Sprintf(claudeLine, "m1")+`{"type":"assistant","partial`)
 	write(dp, codexMeta+codexTokens)
+	write(ap, `{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-02T12:00:02Z","model":"gemini-4-neon-high","input_tokens":100,"cache_read_tokens":50,"output_tokens":25}`+"\n")
 
 	fc := &fakeClient{bump: bump, workspaces: []Workspace{{ID: "ws1", Name: "pod", TemplateID: "t", BuildID: "b1", Running: true}}}
 	fc.run = func(script string) ([]byte, error) {
@@ -243,6 +245,9 @@ func TestScriptsOnGNU(t *testing.T) {
 	}
 	if got := totals("codex"); got != 110 {
 		t.Fatalf("codex total = %d", got)
+	}
+	if got := totals("antigravity"); got != 175 {
+		t.Fatalf("antigravity total = %d", got)
 	}
 
 	// The partial line completes, and the earlier Codex event keeps its key.
@@ -287,5 +292,34 @@ func TestParseMTime(t *testing.T) {
 	}
 	if got := parseMTime("1793625456"); got != 1793625456000 {
 		t.Fatal(got)
+	}
+}
+
+func TestIngestAntigravityFromDevpod(t *testing.T) {
+	st := openStore(t)
+	line := `{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-18T18:00:00Z","model":"gemini-4-neon-high","input_tokens":400,"cache_read_tokens":600,"output_tokens":50}` + "\n"
+	path := "/home/coder/.gemini/antigravity-cli/brain/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.system_generated/logs/transcript.jsonl"
+	var gzBuf bytes.Buffer
+	gz := gzip.NewWriter(&gzBuf)
+	fmt.Fprintf(gz, "FRAME 0 %d %d 1793625456.25 0\n%s\n%s", len(line), len(line), path, line)
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	listOut := fmt.Sprintf("/home/coder\n%d\t1793625456.25\t%s\n", len(line), path)
+	fc := &fakeClient{
+		bump:       bump,
+		workspaces: []Workspace{{ID: "ws1", Name: "pod", TemplateID: "t", BuildID: "b1", Running: true}},
+		run: func(script string) ([]byte, error) {
+			if strings.HasPrefix(script, "printf") {
+				return []byte(listOut), nil
+			}
+			return gzBuf.Bytes(), nil
+		},
+	}
+	s := &Sync{Store: st, Client: fc, TempDir: t.TempDir()}
+	s.Pass(context.Background())
+	g, err := st.GroupBy(context.Background(), "workspace", store.Filter{Source: "antigravity"}, 0)
+	if err != nil || len(g) != 1 || g[0].Key != "devpod:pod" || g[0].Totals.Total != 1050 {
+		t.Fatalf("antigravity devpod totals: %+v %v", g, err)
 	}
 }
