@@ -6,7 +6,7 @@ package workspace
 
 import (
 	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -25,6 +25,16 @@ type Mapper struct {
 	fixed string
 }
 
+var drivePath = regexp.MustCompile(`^[A-Za-z]:([\\/]|$)`)
+
+// Slash writes a Windows path with forward slashes and a capital drive, so one directory has one spelling. Any other path is left alone.
+func Slash(p string) string {
+	if !drivePath.MatchString(p) {
+		return p
+	}
+	return strings.ToUpper(p[:1]) + strings.ReplaceAll(p[1:], `\`, "/")
+}
+
 // Fixed builds a mapper that names every directory the same workspace.
 func Fixed(name string) *Mapper { return &Mapper{fixed: name} }
 
@@ -36,7 +46,7 @@ func New(user []Rule) (*Mapper, error) {
 
 // NewForHome is New with an explicit home directory.
 func NewForHome(home string, user []Rule) (*Mapper, error) {
-	h := regexp.QuoteMeta(home)
+	h := regexp.QuoteMeta(Slash(home))
 	defaults := []Rule{
 		{Pattern: `^` + h + `/worktrees/[^/]+/([^/]+)(/|$)`, Name: `$1`},
 		{Pattern: `^/private/tmp/claude-[0-9]+/-Users-[^/]+-worktrees-[^/]+-([^/]+?)/[0-9a-f-]{36}(/|$)`, Name: `$1`},
@@ -61,7 +71,7 @@ func (m *Mapper) Name(cwd string) string {
 	if m.fixed != "" {
 		return m.fixed
 	}
-	cwd = filepath.Clean(cwd)
+	cwd = path.Clean(Slash(cwd))
 	for _, r := range m.rules {
 		if idx := r.re.FindStringSubmatchIndex(cwd); idx != nil {
 			var dst []byte
@@ -77,6 +87,9 @@ func (m *Mapper) Name(cwd string) string {
 	parts := strings.Split(strings.Trim(cwd, "/"), "/")
 	if len(parts) > 3 {
 		parts = parts[:3]
+	}
+	if drivePath.MatchString(cwd) {
+		return strings.Join(parts, "/")
 	}
 	return "/" + strings.Join(parts, "/")
 }

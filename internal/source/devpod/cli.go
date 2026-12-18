@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -39,7 +40,7 @@ func (c *CLI) binary() (string, error) {
 	best, bestTime := "", time.Time{}
 	for _, m := range matches {
 		fi, err := os.Stat(m)
-		if err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
+		if err != nil || fi.IsDir() || (runtime.GOOS != "windows" && fi.Mode()&0o111 == 0) {
 			continue
 		}
 		if fi.ModTime().After(bestTime) {

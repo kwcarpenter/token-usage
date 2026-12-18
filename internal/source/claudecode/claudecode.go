@@ -223,7 +223,7 @@ func (s *Source) ingest(st *store.Store, ws *workspace.Mapper, key string, info 
 			lastTS = ts
 		}
 		if l.Cwd != "" && sess.Cwd == "" {
-			sess.Cwd = l.Cwd
+			sess.Cwd = workspace.Slash(l.Cwd)
 			sess.Workspace = ws.Name(l.Cwd)
 		}
 		if l.GitBranch != "" && sess.GitBranch == "" {
@@ -299,7 +299,7 @@ func (s *Source) ingest(st *store.Store, ws *workspace.Mapper, key string, info 
 			} else if agent == "" && l.IsSidechain {
 				agent = "sidechain"
 			}
-			cwd := l.Cwd
+			cwd := workspace.Slash(l.Cwd)
 			if cwd == "" {
 				cwd = sess.Cwd
 			}

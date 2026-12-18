@@ -58,6 +58,7 @@ func main() {
 		devpodEvery = flag.Duration("devpod-interval", devpod.DefaultInterval, "how often to read transcripts from a devpod that is in use")
 		noDevpods   = flag.Bool("no-devpods", false, "do not read transcripts from devpods")
 		noLimits    = flag.Bool("no-limits", false, "do not call the Claude or Codex usage endpoints; Codex limits then come only from rollouts")
+		logPath     = flag.String("log", "", "append the log to this file instead of writing it to stderr")
 		showVersion = flag.Bool("version", false, "print version and exit")
 	)
 	flag.Parse()
@@ -66,6 +67,13 @@ func main() {
 		return
 	}
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	if *logPath != "" {
+		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			log.Fatalf("log: %v", err)
+		}
+		log.SetOutput(f)
+	}
 
 	cfg := loadConfig(*configPath)
 	ws, err := workspace.New(cfg.WorkspaceRules)

@@ -334,7 +334,7 @@ func (f Filter) where() (string, []any) {
 		d := strings.TrimRight(f.Dir, "/")
 		if d == "" {
 			d = "/"
-			w = append(w, "cwd LIKE '/%'")
+			w = append(w, "(cwd LIKE '/%' OR cwd LIKE '_:/%')")
 		} else {
 			w = append(w, "(cwd = ? OR cwd LIKE ? ESCAPE '\\')")
 			args = append(args, d, escapeLike(d)+"/%")
